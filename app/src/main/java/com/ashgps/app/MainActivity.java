@@ -20,11 +20,10 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
-import androidx.annotation.NonNull;
-import androidx.fragment.app.FragmentActivity;
+import android.app.Activity;
 import java.util.Locale;
 
-public class MainActivity extends FragmentActivity {
+public class MainActivity extends Activity {
     private static final int REQUEST_LOCATION = 41;
     private static final int BLUE = Color.rgb(37, 99, 235);
     private static final int TEXT = Color.rgb(25, 35, 52);
@@ -285,7 +284,7 @@ public class MainActivity extends FragmentActivity {
                 .show();
     }
 
-    @Override public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] results) {
+    @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode == REQUEST_LOCATION && results.length > 0
                 && results[0] == PackageManager.PERMISSION_GRANTED) {
