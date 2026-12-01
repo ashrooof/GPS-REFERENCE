@@ -1,43 +1,32 @@
 package com.ashgps.app;
 
 import android.Manifest;
+import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.BroadcastReceiver;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.view.Gravity;
-import android.view.View;
-import android.widget.Button;
-import android.widget.EditText;
-import android.widget.LinearLayout;
-import android.widget.TextView;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.Toast;
-import android.app.Activity;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
     private static final int REQUEST_LOCATION = 41;
-    private static final int BLUE = Color.rgb(37, 99, 235);
-    private static final int TEXT = Color.rgb(25, 35, 52);
-    private static final int MUTED = Color.rgb(112, 124, 143);
-    private static final int GREEN = Color.rgb(22, 163, 74);
-    private static final int RED = Color.rgb(220, 53, 69);
-
-    private EditText coordinatesField;
-    private TextView connectionView;
-    private TextView detailView;
-    private Button actionButton;
-    private boolean starting;
-    private boolean connected;
+    private WebView webView;
     private boolean receiverRegistered;
+    private boolean connected;
+    private boolean pendingStart;
     private double latitude = 28.124537;
     private double longitude = 30.845554;
 
@@ -46,33 +35,36 @@ public class MainActivity extends Activity {
             if (intent == null || intent.getAction() == null) return;
             String action = intent.getAction();
             if (MockLocationService.ACTION_CONNECTED.equals(action)) {
-                starting = false;
                 connected = true;
-                showState("CONNECTED", "Your mock location is active.", GREEN);
-                actionButton.setText("STOP LOCATION");
+                pendingStart = false;
+                updateWeb("CONNECTED", "Your mock location is active.");
             } else if (MockLocationService.ACTION_ERROR.equals(action)) {
-                starting = false;
                 connected = false;
+                pendingStart = false;
                 String reason = intent.getStringExtra(MockLocationService.EXTRA_STATUS_MESSAGE);
-                showState("NOT CONNECTED", reason == null ? "Could not start location service." : reason, RED);
-                actionButton.setText("APPLY LOCATION");
+                updateWeb("NOT CONNECTED", reason == null ? "Could not start location service." : reason);
                 showMockAppHelp();
             } else if (MockLocationService.ACTION_STOPPED.equals(action)) {
-                starting = false;
                 connected = false;
-                showState("NOT CONNECTED", "Location service stopped.", MUTED);
-                actionButton.setText("APPLY LOCATION");
+                pendingStart = false;
+                updateWeb("STOPPED", "Your mock location is inactive.");
             }
         }
     };
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        getWindow().setStatusBarColor(Color.WHITE);
-        getWindow().setNavigationBarColor(Color.WHITE);
-        getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        buildScreen();
+        getWindow().setStatusBarColor(Color.rgb(10, 47, 168));
+        getWindow().setNavigationBarColor(Color.rgb(10, 47, 168));
+        webView = new WebView(this);
+        webView.setBackgroundColor(Color.rgb(246, 249, 255));
+        webView.getSettings().setJavaScriptEnabled(true);
+        webView.getSettings().setDomStorageEnabled(false);
+        webView.setWebChromeClient(new WebChromeClient());
+        webView.setWebViewClient(new WebViewClient());
+        webView.addJavascriptInterface(new Bridge(), "ASHGPS");
+        setContentView(webView);
+        webView.loadUrl("file:///android_asset/ashgps.html");
     }
 
     @Override protected void onStart() {
@@ -94,152 +86,53 @@ public class MainActivity extends Activity {
         super.onStop();
     }
 
-    private void buildScreen() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.setPadding(dp(22), dp(34), dp(22), dp(24));
-        root.setBackgroundColor(Color.rgb(247, 249, 252));
-
-        TextView brand = new TextView(this);
-        brand.setText("ASH GPS");
-        brand.setTextColor(TEXT);
-        brand.setTextSize(27);
-        brand.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        brand.setGravity(Gravity.CENTER);
-        root.addView(brand, new LinearLayout.LayoutParams(-1, dp(42)));
-
-        TextView subtitle = new TextView(this);
-        subtitle.setText("LOCATION CONTROLLER");
-        subtitle.setTextColor(MUTED);
-        subtitle.setTextSize(11);
-        subtitle.setLetterSpacing(0.13f);
-        subtitle.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(-1, -2);
-        subtitleParams.topMargin = dp(3);
-        root.addView(subtitle, subtitleParams);
-
-        LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(18), dp(20), dp(18), dp(19));
-        panel.setBackground(card());
-        LinearLayout.LayoutParams panelParams = new LinearLayout.LayoutParams(-1, -2);
-        panelParams.topMargin = dp(34);
-        root.addView(panel, panelParams);
-
-        TextView statusLabel = new TextView(this);
-        statusLabel.setText("CONNECTION STATUS");
-        statusLabel.setTextColor(MUTED);
-        statusLabel.setTextSize(11);
-        statusLabel.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        panel.addView(statusLabel);
-
-        connectionView = new TextView(this);
-        connectionView.setTextSize(16);
-        connectionView.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        connectionView.setPadding(dp(13), dp(12), dp(13), dp(12));
-        connectionView.setBackground(round(Color.rgb(242, 245, 249), 10));
-        LinearLayout.LayoutParams connectionParams = new LinearLayout.LayoutParams(-1, -2);
-        connectionParams.topMargin = dp(10);
-        panel.addView(connectionView, connectionParams);
-
-        detailView = new TextView(this);
-        detailView.setTextSize(12);
-        detailView.setTextColor(MUTED);
-        LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(-1, -2);
-        detailParams.topMargin = dp(8);
-        panel.addView(detailView, detailParams);
-        showState("NOT CONNECTED", "Enter coordinates to start.", MUTED);
-
-        View separator = new View(this);
-        separator.setBackgroundColor(Color.rgb(235, 239, 245));
-        LinearLayout.LayoutParams separatorParams = new LinearLayout.LayoutParams(-1, dp(1));
-        separatorParams.topMargin = dp(20);
-        separatorParams.bottomMargin = dp(18);
-        panel.addView(separator, separatorParams);
-
-        TextView coordinateLabel = new TextView(this);
-        coordinateLabel.setText("COORDINATES");
-        coordinateLabel.setTextColor(TEXT);
-        coordinateLabel.setTextSize(12);
-        coordinateLabel.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        panel.addView(coordinateLabel);
-
-        coordinatesField = new EditText(this);
-        coordinatesField.setSingleLine(true);
-        coordinatesField.setText(String.format(Locale.US, "%.6f, %.6f", latitude, longitude));
-        coordinatesField.setHint("Latitude, longitude");
-        coordinatesField.setTextColor(TEXT);
-        coordinatesField.setHintTextColor(Color.rgb(155, 165, 180));
-        coordinatesField.setTextSize(16);
-        coordinatesField.setSelectAllOnFocus(true);
-        coordinatesField.setInputType(2 | 8192 | 4096);
-        coordinatesField.setPadding(dp(13), dp(11), dp(13), dp(11));
-        coordinatesField.setBackground(round(Color.rgb(246, 248, 251), 10));
-        LinearLayout.LayoutParams fieldParams = new LinearLayout.LayoutParams(-1, dp(54));
-        fieldParams.topMargin = dp(10);
-        panel.addView(coordinatesField, fieldParams);
-
-        actionButton = new Button(this);
-        actionButton.setText("APPLY LOCATION");
-        actionButton.setTextColor(Color.WHITE);
-        actionButton.setTextSize(14);
-        actionButton.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        actionButton.setAllCaps(false);
-        actionButton.setBackground(round(BLUE, 10));
-        LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(-1, dp(52));
-        buttonParams.topMargin = dp(15);
-        panel.addView(actionButton, buttonParams);
-        actionButton.setOnClickListener(v -> {
-            if (connected || starting) stopMock();
-            else applyLocation();
-        });
-
-        TextView footer = new TextView(this);
-        footer.setText("ASH GPS  •  SIMPLE LOCATION CONTROL");
-        footer.setTextColor(Color.rgb(158, 168, 182));
-        footer.setTextSize(10);
-        footer.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams footerParams = new LinearLayout.LayoutParams(-1, -2);
-        footerParams.topMargin = dp(22);
-        root.addView(footer, footerParams);
-
-        setContentView(root);
-    }
-
-    private void applyLocation() {
-        String[] parts = coordinatesField.getText().toString().trim().split("\\s*[,;]\\s*");
-        if (parts.length != 2) {
-            showInvalidCoordinates();
-            return;
-        }
-        try {
-            double lat = Double.parseDouble(parts[0]);
-            double lon = Double.parseDouble(parts[1]);
-            if (Double.isNaN(lat) || Double.isInfinite(lat) || Double.isNaN(lon) || Double.isInfinite(lon)
-                    || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
-                showInvalidCoordinates();
-                return;
-            }
-            latitude = lat;
-            longitude = lon;
-        } catch (NumberFormatException error) {
-            showInvalidCoordinates();
-            return;
+    private final class Bridge {
+        @JavascriptInterface public void toggleLocation(boolean enable) {
+            runOnUiThread(() -> {
+                if (enable) startMock();
+                else stopMock();
+            });
         }
 
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, REQUEST_LOCATION);
-            return;
+        @JavascriptInterface public void applyCoordinates(String value) {
+            runOnUiThread(() -> {
+                String[] parts = value == null ? new String[0] : value.trim().split("[,;\\s]+");
+                if (parts.length != 2) { toast("Enter latitude, longitude"); return; }
+                try {
+                    double lat = Double.parseDouble(parts[0]);
+                    double lon = Double.parseDouble(parts[1]);
+                    if (!Double.isFinite(lat) || !Double.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+                        toast("Invalid coordinates"); return;
+                    }
+                    latitude = lat;
+                    longitude = lon;
+                    if (connected) startMock();
+                    else updateWeb("STOPPED", "Coordinates saved. Start location when ready.");
+                } catch (NumberFormatException e) {
+                    toast("Invalid coordinates");
+                }
+            });
         }
-        startMock();
+
+        @JavascriptInterface public void copyCoordinates(String value) {
+            runOnUiThread(() -> {
+                ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                clipboard.setPrimaryClip(ClipData.newPlainText("ASH GPS coordinates", value));
+                toast("Coordinates copied");
+            });
+        }
     }
 
     private void startMock() {
-        starting = true;
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            pendingStart = true;
+            requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, REQUEST_LOCATION);
+            updateWeb("CONNECTING…", "Precise location permission is required.");
+            return;
+        }
+        pendingStart = true;
         connected = false;
-        showState("CONNECTING…", "Waiting for Android location provider.", BLUE);
-        actionButton.setText("CANCEL");
+        updateWeb("CONNECTING…", "Waiting for Android location provider.");
         Intent intent = new Intent(this, MockLocationService.class);
         intent.putExtra(MockLocationService.EXTRA_LATITUDE, latitude);
         intent.putExtra(MockLocationService.EXTRA_LONGITUDE, longitude);
@@ -247,70 +140,53 @@ public class MainActivity extends Activity {
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(intent);
             else startService(intent);
         } catch (RuntimeException error) {
-            starting = false;
-            connected = false;
-            actionButton.setText("APPLY LOCATION");
-            showState("CONNECTION FAILED", "Android could not start the location service.", RED);
+            pendingStart = false;
+            updateWeb("CONNECTION FAILED", "Android could not start the location service.");
         }
     }
 
     private void stopMock() {
         stopService(new Intent(this, MockLocationService.class));
-        starting = false;
+        pendingStart = false;
         connected = false;
-        actionButton.setText("APPLY LOCATION");
-        showState("NOT CONNECTED", "Location service stopped.", MUTED);
+        updateWeb("STOPPED", "Your mock location is inactive.");
     }
 
-    private void showState(String title, String detail, int color) {
-        connectionView.setText("●  " + title);
-        connectionView.setTextColor(color);
-        detailView.setText(detail);
-    }
-
-    private void showInvalidCoordinates() {
-        Toast.makeText(this, "Enter valid coordinates: latitude, longitude", Toast.LENGTH_LONG).show();
+    private void updateWeb(String status, String detail) {
+        if (webView == null) return;
+        String safeStatus = status.replace("\\", "\\\\").replace("'", "\\'");
+        String safeDetail = detail.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ");
+        String script = "if(window.onNativeStatus)window.onNativeStatus('" + safeStatus + "','" + safeDetail + "',"
+                + String.format(Locale.US, "%.8f,%.8f", latitude, longitude).replace(",", ",") + ");";
+        webView.post(() -> webView.evaluateJavascript(script, null));
     }
 
     private void showMockAppHelp() {
         new AlertDialog.Builder(this)
-                .setTitle("Mock location is not enabled")
-                .setMessage("Open Developer options and choose ASH GPS under “Select mock location app”, then try again.")
-                .setPositiveButton("Developer options", (dialog, which) -> {
-                    try { startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)); }
-                    catch (Exception ignored) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
-                })
-                .setNegativeButton("Later", null)
-                .show();
+            .setTitle("Mock location is not enabled")
+            .setMessage("Open Developer options and choose ASH GPS under “Select mock location app”, then try again.")
+            .setPositiveButton("Developer options", (dialog, which) -> {
+                try { startActivity(new Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)); }
+                catch (Exception ignored) { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
+            })
+            .setNegativeButton("Later", null).show();
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
-        if (requestCode == REQUEST_LOCATION && results.length > 0
-                && results[0] == PackageManager.PERMISSION_GRANTED) {
-            startMock();
-        } else if (requestCode == REQUEST_LOCATION) {
-            showState("PERMISSION REQUIRED", "Allow precise location to continue.", RED);
-            Toast.makeText(this, "Precise location permission is required.", Toast.LENGTH_LONG).show();
+        if (requestCode == REQUEST_LOCATION) {
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED && pendingStart) startMock();
+            else {
+                pendingStart = false;
+                updateWeb("PERMISSION REQUIRED", "Allow precise location to continue.");
+            }
         }
     }
 
-    private GradientDrawable card() {
-        GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(Color.WHITE);
-        drawable.setCornerRadius(dp(18));
-        drawable.setStroke(dp(1), Color.rgb(232, 237, 244));
-        return drawable;
-    }
+    private void toast(String message) { Toast.makeText(this, message, Toast.LENGTH_SHORT).show(); }
 
-    private GradientDrawable round(int color, int radius) {
-        GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(color);
-        drawable.setCornerRadius(dp(radius));
-        return drawable;
-    }
-
-    private int dp(int value) {
-        return Math.round(value * getResources().getDisplayMetrics().density);
+    @Override public void onBackPressed() {
+        if (webView != null && webView.canGoBack()) webView.goBack();
+        else super.onBackPressed();
     }
 }
