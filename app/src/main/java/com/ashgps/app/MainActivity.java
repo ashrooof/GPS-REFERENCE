@@ -96,7 +96,7 @@ public class MainActivity extends FragmentActivity {
         coordinatesField.setHintTextColor(Color.rgb(145, 151, 160));
         coordinatesField.setTextSize(16);
         coordinatesField.setSelectAllOnFocus(true);
-        coordinatesField.setInputType(8192 | 4096);
+        coordinatesField.setInputType(2 | 8192 | 4096);
         coordinatesField.setPadding(dp(12), dp(11), dp(12), dp(11));
         coordinatesField.setBackground(round(Color.rgb(246, 248, 251), 10));
         LinearLayout.LayoutParams fieldParams = new LinearLayout.LayoutParams(-1, dp(52));
