@@ -27,8 +27,9 @@ public class MainActivity extends Activity {
     private boolean receiverRegistered;
     private boolean connected;
     private boolean pendingStart;
-    private double latitude = 28.124537;
-    private double longitude = 30.845554;
+    private double latitude;
+    private double longitude;
+    private boolean coordinatesSet;
 
     private final BroadcastReceiver serviceReceiver = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
@@ -113,6 +114,7 @@ public class MainActivity extends Activity {
                     }
                     latitude = lat;
                     longitude = lon;
+                    coordinatesSet = true;
                     if (connected) startMock();
                     else updateWeb("STOPPED", "Coordinates saved. Start location when ready.");
                 } catch (NumberFormatException e) {
@@ -131,6 +133,11 @@ public class MainActivity extends Activity {
     }
 
     private void startMock() {
+        if (!coordinatesSet) {
+            toast("Enter coordinates first");
+            updateWeb("COORDINATES REQUIRED", "Enter latitude and longitude before starting.");
+            return;
+        }
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             pendingStart = true;
             requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, REQUEST_LOCATION);
@@ -163,8 +170,8 @@ public class MainActivity extends Activity {
         if (webView == null) return;
         String safeStatus = status.replace("\\", "\\\\").replace("'", "\\'");
         String safeDetail = detail.replace("\\", "\\\\").replace("'", "\\'").replace("\n", " ");
-        String script = "if(window.onNativeStatus)window.onNativeStatus('" + safeStatus + "','" + safeDetail + "',"
-                + String.format(Locale.US, "%.8f,%.8f", latitude, longitude).replace(",", ",") + ");";
+        String coordinateArgs = coordinatesSet ? String.format(Locale.US, "%.8f,%.8f", latitude, longitude) : "null,null";
+        String script = "if(window.onNativeStatus)window.onNativeStatus('" + safeStatus + "','" + safeDetail + "'," + coordinateArgs + ");";
         webView.post(() -> webView.evaluateJavascript(script, null));
     }
 
