@@ -22,6 +22,11 @@ public class MockLocationService extends Service {
     public static final String EXTRA_ROUTE_LATITUDES = "route_latitudes";
     public static final String EXTRA_ROUTE_LONGITUDES = "route_longitudes";
     public static final String EXTRA_INTERVAL_MS = "interval_ms";
+    public static final String EXTRA_STATUS_MESSAGE = "status_message";
+    public static final String ACTION_CONNECTED = "com.ashgps.app.LOCATION_CONNECTED";
+    public static final String ACTION_ERROR = "com.ashgps.app.LOCATION_ERROR";
+    public static final String ACTION_STOPPED = "com.ashgps.app.LOCATION_STOPPED";
+
     private static final String CHANNEL_ID = "ash_gps_location";
     private static final int NOTIFICATION_ID = 701;
     private static final String PROVIDER = LocationManager.GPS_PROVIDER;
@@ -37,6 +42,7 @@ public class MockLocationService extends Service {
     private int routeSegment;
     private int routeStep;
     private boolean providerReady;
+    private boolean failed;
 
     private final Runnable refreshLocation = new Runnable() {
         @Override public void run() {
@@ -46,6 +52,7 @@ public class MockLocationService extends Service {
                 pushLocation();
                 handler.postDelayed(this, intervalMs);
             } catch (SecurityException | IllegalArgumentException error) {
+                reportError("Android rejected the mock location. Check Developer options and select ASH GPS.");
                 stopSelf();
             }
         }
@@ -77,26 +84,44 @@ public class MockLocationService extends Service {
                 routeLongitudes = null;
             }
         }
-        startForeground(NOTIFICATION_ID, buildNotification());
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            stopSelf();
-            return START_NOT_STICKY;
-        }
+
         try {
+            startForeground(NOTIFICATION_ID, buildNotification());
+            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                reportError("Precise location permission is required.");
+                stopSelf();
+                return START_NOT_STICKY;
+            }
+
             try { locationManager.removeTestProvider(PROVIDER); }
             catch (IllegalArgumentException ignored) { }
+
             locationManager.addTestProvider(PROVIDER, false, false, false, false,
                     true, true, true, Criteria.POWER_LOW, Criteria.ACCURACY_FINE);
             locationManager.setTestProviderEnabled(PROVIDER, true);
             providerReady = true;
-            handler.removeCallbacks(refreshLocation);
             pushLocation();
+            handler.removeCallbacks(refreshLocation);
             handler.postDelayed(refreshLocation, intervalMs);
-        } catch (SecurityException | IllegalArgumentException error) {
-            providerReady = false;
+            sendStatus(ACTION_CONNECTED, null);
+        } catch (SecurityException | IllegalArgumentException | IllegalStateException error) {
+            reportError("Could not activate mock GPS. Select ASH GPS in Developer options.");
             stopSelf();
         }
         return START_NOT_STICKY;
+    }
+
+    private void reportError(String message) {
+        failed = true;
+        providerReady = false;
+        sendStatus(ACTION_ERROR, message);
+    }
+
+    private void sendStatus(String action, String message) {
+        Intent status = new Intent(action);
+        status.setPackage(getPackageName());
+        if (message != null) status.putExtra(EXTRA_STATUS_MESSAGE, message);
+        sendBroadcast(status);
     }
 
     private void advanceRoute() {
@@ -156,6 +181,7 @@ public class MockLocationService extends Service {
                 locationManager.removeTestProvider(PROVIDER);
             } catch (SecurityException | IllegalArgumentException ignored) { }
         }
+        if (!failed) sendStatus(ACTION_STOPPED, null);
         providerReady = false;
         super.onDestroy();
     }
