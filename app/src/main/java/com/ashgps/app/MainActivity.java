@@ -123,6 +123,10 @@ public class MainActivity extends Activity {
             });
         }
 
+        @JavascriptInterface public void openExternalLink(String url) {
+            runOnUiThread(() -> MainActivity.this.openExternalLink(url));
+        }
+
         @JavascriptInterface public void copyCoordinates(String value) {
             runOnUiThread(() -> {
                 ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
