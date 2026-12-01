@@ -61,7 +61,14 @@ public class MainActivity extends Activity {
         webView.getSettings().setJavaScriptEnabled(true);
         webView.getSettings().setDomStorageEnabled(false);
         webView.setWebChromeClient(new WebChromeClient());
-        webView.setWebViewClient(new WebViewClient());
+        webView.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, android.webkit.WebResourceRequest request) {
+                return openExternalLink(request.getUrl().toString());
+            }
+            @Override public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                return openExternalLink(url);
+            }
+        });
         webView.addJavascriptInterface(new Bridge(), "ASHGPS");
         setContentView(webView);
         webView.loadUrl("file:///android_asset/ashgps.html");
@@ -180,6 +187,18 @@ public class MainActivity extends Activity {
                 pendingStart = false;
                 updateWeb("PERMISSION REQUIRED", "Allow precise location to continue.");
             }
+        }
+    }
+
+    private boolean openExternalLink(String url) {
+        if (url == null || !(url.startsWith("https://") || url.startsWith("http://"))) return false;
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url));
+            startActivity(intent);
+            return true;
+        } catch (Exception error) {
+            toast("No app available to open this link");
+            return true;
         }
     }
 
